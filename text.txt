@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Draw Duel</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #ffffff;
+      --muted: #b3b3b3;
+      --border: #2a2a2a;
+      --card: #0c0c0c;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .screen {
+      display: none;
+      min-height: 100vh;
+      width: 100%;
+      padding: 20px;
+    }
+
+    .screen.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Splash Screen */
+    #splash-screen {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      transition: opacity 0.35s ease;
+    }
+
+    #splash-screen.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-text {
+      color: #ffffff;
+      font-size: clamp(1.6rem, 6vw, 2.6rem);
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      animation: pulseText 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseText {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+
+    /* Subtle in-place gentle tremor/wobble */
+    @keyframes gentleTremor {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-1.2px, -0.8px) rotate(-0.35deg); }
+      40% { transform: translate(1.2px, -0.6px) rotate(0.35deg); }
+      60% { transform: translate(-1px, 0.8px) rotate(-0.25deg); }
+      80% { transform: translate(1px, 0.7px) rotate(0.25deg); }
+    }
+
+    .wobble-btn {
+      background: #ffffff;
+      color: #000000;
+      border: none;
+      border-radius: 14px;
+      padding: 15px 22px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      animation: gentleTremor 2.4s ease-in-out infinite;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .wobble-btn:hover {
+      opacity: 0.92;
+    }
+
+    .wobble-btn:active {
+      transform: scale(0.97);
+    }
+
+    .ghost-btn {
+      background: transparent;
+      color: #ffffff;
+      border: 1px solid #3a3a3a;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .ghost-btn:hover {
+      border-color: #ffffff;
+    }
+
+    /* Menu Screen */
+    .menu-wrap {
+      margin: auto;
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .game-title {
+      margin: 0;
+      font-size: clamp(2.2rem, 8vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    .menu-buttons {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .menu-buttons .wobble-btn:nth-child(2) { animation-delay: 0.35s; }
+    .menu-buttons .wobble-btn:nth-child(3) { animation-delay: 0.7s; }
+    .menu-buttons .wobble-btn:nth-child(4) { animation-delay: 1.05s; }
+
+    /* Top bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .prompt-banner {
+      text-align: center;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 16px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+    }
+
+    .prompt-label {
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .prompt-word {
+      font-size: clamp(1.5rem, 5vw, 2.2rem);
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    /* Drawing Workspace */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .canvas-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 58vh;
+      background: #ffffff;
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 8px 28px rgba(255, 255, 255, 0.06);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+    }
+
+    .colors {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid #555;
+      cursor: pointer;
+    }
+
+    .color-dot.active {
+      border-color: #ffffff;
+      transform: scale(1.12);
+      box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Setup & Modal */
+    .panel {
+      max-width: 460px;
+      width: 100%;
+      margin: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #3a3a3a;
+      background: #000000;
+      color: #ffffff;
+      font-size: 1rem;
+    }
+
+    input[type="text"]:focus, select:focus {
+      outline: none;
+      border-color: #ffffff;
+    }
+
+    /* Split Screen Friend Mode */
+    .friend-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 768px) {
+      .friend-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .player-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .player-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+    }
+
+    /* Voting & Standings */
+    .vote-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto 20px;
+    }
+
+    .entry-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .entry-card img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      background: #ffffff;
+      border-radius: 10px;
+    }
+
+    .stars {
+      display: flex;
+      gap: 6px;
+      font-size: 1.4rem;
+    }
+
+    .star-btn {
+      background: transparent;
+      border: none;
+      color: #555555;
+      cursor: pointer;
+      padding: 2px;
+      font-size: 1.45rem;
+    }
+
+    .star-btn.selected {
+      color: #ffd54f;
+    }
+
+    .standings-list {
+      max-width: 540px;
+      width: 100%;
+      margin: 0 auto 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .standing-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-weight: 700;
+    }
+
+    .standing-row.top-1 {
+      border-color: #ffffff;
+      background: #141414;
+    }
+  </style>
+</head>
+<body>
+  <!-- Splash Screen -->
+  <div id="splash-screen">
+    <div class="loading-text">LOADING...</div>
+  </div>
+
+  <!-- Main Menu -->
+  <section id="menu-screen" class="screen">
+    <div class="menu-wrap">
+      <h1 class="game-title">Draw Duel</h1>
+      <div class="menu-buttons">
+        <button class="wobble-btn" onclick="startSolo()">Play Solo</button>
+        <button class="wobble-btn" onclick="openSetup('duels')">Play Duels</button>
+        <button class="wobble-btn" onclick="openSetup('bot')">Play vs Bot</button>
+        <button class="wobble-btn" onclick="openSetup('friend')">Play with Friend</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Setup Screen -->
+  <section id="setup-screen" class="screen">
+    <div class="panel">
+      <h2 id="setup-title">Setup</h2>
+      <div class="field">
+        <label for="nickname-input">Your Nickname</label>
+        <input id="nickname-input" type="text" maxlength="16" placeholder="Enter nickname..." />
+      </div>
+      <div class="field" id="friend-name-field" style="display:none;">
+        <label for="friend-name-input">Friend Nickname</label>
+        <input id="friend-name-input" type="text" maxlength="16" placeholder="Friend name..." />
+      </div>
+      <div class="field" id="player-count-field" style="display:none;">
+        <label for="player-count-select">Players in Duel (2–6)</label>
+        <select id="player-count-select">
+          <option value="2">2 Players</option>
+          <option value="3">3 Players</option>
+          <option value="4" selected>4 Players</option>
+          <option value="5">5 Players</option>
+          <option value="6">6 Players</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button class="wobble-btn" style="flex:1;" onclick="confirmSetup()">Start</button>
+        <button class="ghost-btn" onclick="showScreen('menu-screen')">Back</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Single Canvas Screen (Solo & vs Bot) -->
+  <section id="single-screen" class="screen">
+    <div class="top-bar">
+      <button class="ghost-btn" onclick="showScreen('menu-screen')">Menu</button>
+      <div class="badge" id="single-mode-badge">Solo</div>
+      <div class="badge" id="single-timer-badge">120s</div>
+    </div>
+    <div class="prompt-banner">
+      <div class="prompt-label">Draw Prompt</div>
+      <div class="prompt-word" id="single-prompt">Cat</div>
+    </div>
+    <div class="workspace">
+      <div class="canvas-box">
+        <canvas id="single-canvas"></canvas>
+      </div>
+      <div class="tools" id="single-tools"></div>
+      <div class="actions" style="justify-content:flex-end;">
+        <button class="ghost-btn" onclick="newPromptSingle()">New Word</button>
+        <button class="wobble-btn" onclick="finishSingleRound()">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Play with Friend Screen -->
+  <section id="friend-screen" class="screen">
+    <div class="top-bar">
+      <button class="ghost-btn" onclick="showScreen('menu-screen')">Menu</button>
+      <div class="badge">Play with Friend</div>
+      <div class="badge" id="friend-timer-badge">120s</div>
+    </div>
+    <div class="prompt-banner">
+      <div class="prompt-label">Draw Prompt</div>
+      <div class="prompt-word" id="friend-prompt">Cat</div>
+    </div>
+    <div class="friend-grid">
+      <div class="player-card">
+        <div class="player-card-header">
+          <span id="p1-label">Player 1</span>
+          <button class="ghost-btn" onclick="clearCanvas('p1-canvas')">Clear</button>
+        </div>
+        <div class="canvas-box">
+          <canvas id="p1-canvas"></canvas>
+        </div>
+      </div>
+      <div class="player-card">
+        <div class="player-card-header">
+          <span id="p2-label">Player 2</span>
+          <button class="ghost-btn" onclick="clearCanvas('p2-canvas')">Clear</button>
+        </div>
+        <div class="canvas-box">
+          <canvas id="p2-canvas"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="workspace" style="margin-top:12px;">
+      <div class="tools" id="friend-tools"></div>
+      <div class="actions" style="justify-content:flex-end;">
+        <button class="wobble-btn" onclick="finishFriendRound()">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Play Duels Screen -->
+  <section id="duel-screen" class="screen">
+    <div class="top-bar">
+      <button class="ghost-btn" onclick="showScreen('menu-screen')">Menu</button>
+      <div class="badge" id="duel-turn-badge">Player 1/4</div>
+      <div class="badge" id="duel-timer-badge">120s</div>
+    </div>
+    <div class="prompt-banner">
+      <div class="prompt-label">Draw Prompt</div>
+      <div class="prompt-word" id="duel-prompt">Cat</div>
+    </div>
+    <div class="workspace">
+      <div class="canvas-box">
+        <canvas id="duel-canvas"></canvas>
+      </div>
+      <div class="tools" id="duel-tools"></div>
+      <div class="actions" style="justify-content:flex-end;">
+        <button class="wobble-btn" id="duel-done-btn" onclick="submitDuelDrawing()">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Voting Screen -->
+  <section id="vote-screen" class="screen">
+    <div class="top-bar">
+      <button class="ghost-btn" onclick="showScreen('menu-screen')">Menu</button>
+      <div class="badge" id="vote-prompt-badge">Prompt: Cat</div>
+    </div>
+    <h2 style="text-align:center; margin:0 0 16px;">Vote (1–5 Stars)</h2>
+    <div class="vote-grid" id="vote-grid"></div>
+    <div style="text-align:center;">
+      <button class="wobble-btn" onclick="showStandings()">See Results</button>
+    </div>
+  </section>
+
+  <!-- Results / Standings Screen -->
+  <section id="results-screen" class="screen">
+    <h2 style="text-align:center; margin:10px 0 20px;">Standings</h2>
+    <div class="standings-list" id="standings-list"></div>
+    <div class="actions" style="justify-content:center;">
+      <button class="wobble-btn" onclick="showScreen('menu-screen')">Play Again</button>
+    </div>
+  </section>
+
+  <script>
+    const PROMPTS = [
+      "Cat", "Dog", "Sun", "Tree", "Car", "House", "Fish", "Bird",
+      "Star", "Moon", "Boat", "Apple", "Crown", "Sword", "Robot", "Ghost",
+      "Chair", "Key", "Heart", "Cloud", "Cup", "Hat", "Book", "Ball"
+    ];
+
+    const PALETTE = ["#000000", "#e53935", "#1e88e5", "#43a047", "#fdd835", "#8e24aa", "#fb8c00"];
+
+    let currentMode = "solo";
+    let currentColor = "#000000";
+    let brushSize = 5;
+    let timerInterval = null;
+    let timeLeft = 120;
+
+    // Duel state
+    let duelPlayers = [];
+    let duelIndex = 0;
+    let duelPrompt = "Cat";
+    let duelSubmissions = [];
+
+    // Splash screen (4.5s)
+    window.addEventListener("DOMContentLoaded", () => {
+      initAllCanvases();
+      buildToolbars();
+      setTimeout(() => {
+        const splash = document.getElementById("splash-screen");
+        splash.classList.add("fade-out");
+        showScreen("menu-screen");
+        setTimeout(() => splash.remove(), 400);
+      }, 4500);
+    });
+
+    function showScreen(id) {
+      clearInterval(timerInterval);
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+    }
+
+    function randomPrompt() {
+      return PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+    }
+
+    function buildToolbars() {
+      const ids = ["single-tools", "friend-tools", "duel-tools"];
+      ids.forEach(id => {
+        const container = document.getElementById(id);
+        container.innerHTML = "";
+
+        const colorsDiv = document.createElement("div");
+        colorsDiv.className = "colors";
+
+        PALETTE.forEach(hex => {
+          const dot = document.createElement("button");
+          dot.className = "color-dot" + (hex === currentColor ? " active" : "");
+          dot.style.background = hex;
+          dot.title = hex;
+          dot.onclick = () => {
+            currentColor = hex;
+            document.querySelectorAll(".color-dot").forEach(d => {
+              d.classList.toggle("active", d.style.background === hex || rgbToHex(d.style.background) === hex);
+            });
+          };
+          colorsDiv.appendChild(dot);
+        });
+
+        const clearBtn = document.createElement("button");
+        clearBtn.className = "ghost-btn";
+        clearBtn.textContent = "Clear";
+        clearBtn.onclick = () => {
+          const activeScreen = document.querySelector(".screen.active");
+          if (!activeScreen) return;
+          activeScreen.querySelectorAll("canvas").forEach(c => clearCanvas(c.id));
+        };
+
+        container.appendChild(colorsDiv);
+        container.appendChild(clearBtn);
+      });
+    }
+
+    function rgbToHex(rgb) {
+      const m = rgb.match(/\d+/g);
+      if (!m || m.length < 3) return "";
+      return "#" + m.slice(0, 3).map(x => Number(x).toString(16).padStart(2, "0")).join("");
+    }
+
+    function setupCanvas(canvas) {
+      const ctx = canvas.getContext("2d");
+      let drawing = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const temp = document.createElement("canvas");
+        temp.width = canvas.width;
+        temp.height = canvas.height;
+        const tctx = temp.getContext("2d");
+        if (canvas.width > 0 && canvas.height > 0) {
+          tctx.drawImage(canvas, 0, 0);
+        }
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (temp.width > 0 && temp.height > 0) {
+          ctx.drawImage(temp, 0, 0, canvas.width, canvas.height);
+        }
+      }
+
+      resize();
+      window.addEventListener("resize", resize);
+      canvas._resize = resize;
+
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.client
